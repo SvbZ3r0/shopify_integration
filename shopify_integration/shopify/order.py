@@ -34,10 +34,14 @@ def sync_sales_order(payload, request_id=None):
 	frappe.set_user("Administrator")
 	frappe.flags.request_id = request_id
 
+	print(f"[DEBUG] sync_sales_order called for order {order.get('id')}")
+
 	if frappe.db.get_value("Sales Order", filters={ORDER_ID_FIELD: cstr(order["id"])}):
+		print(f"[DEBUG] Order {order.get('id')} already exists, skipping")
 		create_shopify_log(status="Invalid", message="Sales order already exists, not synced")
 		return
 	try:
+		print(f"[DEBUG] Syncing customer for order {order.get('id')}")
 		shopify_customer = order.get("customer") if order.get("customer") is not None else {}
 		shopify_customer["billing_address"] = order.get("billing_address", "")
 		shopify_customer["shipping_address"] = order.get("shipping_address", "")
@@ -45,15 +49,23 @@ def sync_sales_order(payload, request_id=None):
 		if customer_id:
 			customer = ShopifyCustomer(customer_id=customer_id)
 			if not customer.is_synced():
+				print(f"[DEBUG] Creating new customer {customer_id}")
 				customer.sync_customer(customer=shopify_customer)
 			else:
+				print(f"[DEBUG] Updating existing customer {customer_id}")
 				customer.update_existing_addresses(shopify_customer)
 
+		print(f"[DEBUG] Creating items if not exist for order {order.get('id')}")
 		create_items_if_not_exist(order)
 
+		print(f"[DEBUG] Creating sales order for order {order.get('id')}")
 		setting = frappe.get_doc(SETTING_DOCTYPE)
 		create_order(order, setting)
+		print(f"[DEBUG] Successfully created sales order for order {order.get('id')}")
 	except Exception as e:
+		print(f"[DEBUG] Error syncing order {order.get('id')}: {e}")
+		import traceback
+		traceback.print_exc()
 		create_shopify_log(status="Error", exception=e, rollback=True)
 	else:
 		create_shopify_log(status="Success")
@@ -397,29 +409,41 @@ def cancel_order(payload, request_id=None):
 @temp_shopify_session
 def sync_old_orders():
 	shopify_setting = frappe.get_cached_doc(SETTING_DOCTYPE)
+	# print(f"[DEBUG] sync_old_orders checkbox: {shopify_setting.sync_old_orders}")
+	# print(f"[DEBUG] old_orders_from: {shopify_setting.old_orders_from}")
+	# print(f"[DEBUG] old_orders_to: {shopify_setting.old_orders_to}")
+
 	if not cint(shopify_setting.sync_old_orders):
+		# print("[DEBUG] sync_old_orders is disabled, returning early")
 		return
 
+	# print("[DEBUG] Fetching old orders...")
 	orders = _fetch_old_orders(shopify_setting.old_orders_from, shopify_setting.old_orders_to)
 
+	order_count = 0
 	for order in orders:
+		order_count += 1
+		# print(f"[DEBUG] Processing order {order_count}: {order.get('id')}")
 		log = create_shopify_log(
 			method=EVENT_MAPPER["orders/create"], request_data=json.dumps(order), make_new=True
 		)
 		sync_sales_order(order, request_id=log.name)
 
+	# print(f"[DEBUG] Synced {order_count} orders")
 	shopify_setting = frappe.get_doc(SETTING_DOCTYPE)
 	shopify_setting.sync_old_orders = 0
 	shopify_setting.save()
+	# print("[DEBUG] Done - sync_old_orders checkbox disabled")
 
 
 def _fetch_old_orders(from_time, to_time):
 	"""Fetch all shopify orders in specified range and return an iterator on fetched orders."""
 
-	from_time = get_datetime(from_time).astimezone().isoformat()
-	to_time = get_datetime(to_time).astimezone().isoformat()
+	from_time_iso = get_datetime(from_time).astimezone().isoformat()
+	to_time_iso = get_datetime(to_time).astimezone().isoformat()
+
 	orders_iterator = PaginatedIterator(
-		Order.find(created_at_min=from_time, created_at_max=to_time, limit=250)
+		Order.find(status='any', created_at_min=from_time_iso, created_at_max=to_time_iso, limit=250)
 	)
 
 	for orders in orders_iterator:

@@ -5,5 +5,5 @@
 import unittest
 
 
-class TestEcommerceIntegrationLog(unittest.TestCase):
+class TestShopifyLog(unittest.TestCase):
 	pass

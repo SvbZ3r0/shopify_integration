@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils import cstr, validate_phone_number
 
-from shopify_integration.controllers.customer import EcommerceCustomer
+from shopify_integration.controllers.customer import ShopifyCustomer
 from shopify_integration.shopify.constants import (
 	ADDRESS_ID_FIELD,
 	CUSTOMER_ID_FIELD,
@@ -12,8 +12,7 @@ from shopify_integration.shopify.constants import (
 	SETTING_DOCTYPE,
 )
 
-
-class ShopifyCustomer(EcommerceCustomer):
+class ShopifyCustomer(ShopifyCustomer):
 	def __init__(self, customer_id: str):
 		self.setting = frappe.get_doc(SETTING_DOCTYPE)
 		super().__init__(customer_id, CUSTOMER_ID_FIELD, MODULE_NAME)

@@ -27,10 +27,6 @@ from shopify_integration.shopify.constants import (
 	ORDER_STATUS_FIELD,
 	SUPPLIER_ID_FIELD,
 )
-from shopify_integration.shopify.utils import (
-	ensure_old_connector_is_disabled,
-	migrate_from_old_connector,
-)
 
 
 class ShopifySetting(SettingController):
@@ -38,8 +34,6 @@ class ShopifySetting(SettingController):
 		return bool(self.enable_shopify)
 
 	def validate(self):
-		ensure_old_connector_is_disabled()
-
 		if self.shopify_url:
 			self.shopify_url = self.shopify_url.replace("https://", "")
 		self._handle_webhooks()
@@ -49,12 +43,12 @@ class ShopifySetting(SettingController):
 		if self.is_enabled():
 			setup_custom_fields()
 
-	def on_update(self):
-		if self.is_enabled() and not self.is_old_data_migrated:
-			migrate_from_old_connector()
-
 	def _handle_webhooks(self):
 		if self.is_enabled() and not self.webhooks:
+			# Skip webhook registration in developer mode
+			if frappe.conf.developer_mode:
+				return
+
 			new_webhooks = connection.register_webhooks(self.shopify_url, self.get_password("password"))
 
 			if not new_webhooks:

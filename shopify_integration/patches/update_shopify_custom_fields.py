@@ -7,7 +7,7 @@ from shopify_integration.shopify.doctype.shopify_setting.shopify_setting import 
 
 
 def execute():
-	frappe.reload_doc("shopify", "doctype", "shopify_setting")
+	frappe.reload_doc("Shopify", "doctype", "shopify_setting")
 
 	settings = frappe.get_doc(SETTING_DOCTYPE)
 	if settings.is_enabled():

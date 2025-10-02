@@ -6,7 +6,7 @@ frappe.provide("shopify_integration.shopify.shopify_setting");
 frappe.ui.form.on("Shopify Setting", {
 	onload: function (frm) {
 		frappe.call({
-			method: "ecommerce_integrations.utils.naming_series.get_series",
+			method: "shopify_integration.utils.naming_series.get_series",
 			callback: function (r) {
 				$.each(r.message, (key, value) => {
 					set_field_options(key, value);
@@ -30,7 +30,7 @@ frappe.ui.form.on("Shopify Setting", {
 			frappe.set_route("shopify-import-products");
 		});
 		frm.add_custom_button(__("View Logs"), () => {
-			frappe.set_route("List", "Ecommerce Integration Log", {
+			frappe.set_route("List", "Shopify Log", {
 				integration: "Shopify",
 			});
 		});

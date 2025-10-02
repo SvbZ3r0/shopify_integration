@@ -1,4 +1,4 @@
-frappe.listview_settings["Ecommerce Integration Log"] = {
+frappe.listview_settings["Shopify Log"] = {
 	hide_name_column: true,
 	add_fields: ["status"],
 	get_indicator: function (doc) {
@@ -14,7 +14,7 @@ frappe.listview_settings["Ecommerce Integration Log"] = {
 	onload: function (listview) {
 		listview.page.add_action_item(__("Retry"), () => {
 			listview.call_for_selected_items(
-				"ecommerce_integrations.ecommerce_integrations.doctype.ecommerce_integration_log.ecommerce_integration_log.bulk_retry"
+				"shopify_integration.shopify_integration.doctype.shopify_log.shopify_log.bulk_retry"
 			);
 		});
 	},

@@ -82,7 +82,7 @@ class TestShopifyImportProducts(TestCase):
 
 			variants = frappe.db.get_list("Item", filters={"variant_of": item.name})
 			ecom_variants = frappe.db.get_list(
-				"Ecommerce Item", filters={"variant_of": item.name}, fields="erpnext_item_code"
+				"Shopify Item", filters={"variant_of": item.name}, fields="erpnext_item_code"
 			)
 
 			created_variants = [v.name for v in variants]

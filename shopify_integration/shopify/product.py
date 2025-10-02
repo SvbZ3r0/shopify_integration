@@ -6,7 +6,7 @@ from frappe.utils import cint, cstr
 from frappe.utils.nestedset import get_root_of
 from shopify.resources import Product, Variant
 
-from shopify_integration.ecommerce_integrations.doctype.ecommerce_item import ecommerce_item
+from shopify_integration.shopify_integration.doctype.shopify_item import shopify_item
 from shopify_integration.shopify.connection import temp_shopify_session
 from shopify_integration.shopify.constants import (
 	ITEM_SELLING_RATE_FIELD,
@@ -37,12 +37,12 @@ class ShopifyProduct:
 			frappe.throw(_("Can not create Shopify product when integration is disabled."))
 
 	def is_synced(self) -> bool:
-		return ecommerce_item.is_synced(
+		return shopify_item.is_synced(
 			MODULE_NAME, integration_item_code=self.product_id, variant_id=self.variant_id, sku=self.sku,
 		)
 
 	def get_erpnext_item(self):
-		return ecommerce_item.get_erpnext_item(
+		return shopify_item.get_erpnext_item(
 			MODULE_NAME,
 			integration_item_code=self.product_id,
 			variant_id=self.variant_id,
@@ -55,7 +55,73 @@ class ShopifyProduct:
 		if not self.is_synced():
 			shopify_product = Product.find(self.product_id)
 			product_dict = shopify_product.to_dict()
+
+			# Extract brand from product metafields
+			brand = self._get_brand_from_product(shopify_product)
+			product_dict["_brand"] = brand  # Store for later use
+
 			self._make_item(product_dict)
+
+	def _get_brand_from_product(self, shopify_product) -> Optional[str]:
+		"""Extract brand from product metafields and ensure it exists in ERPNext.
+
+		Looks for 'custom.brand' metafield.
+		Returns the brand name (creates it if it doesn't exist).
+		"""
+		try:
+			if hasattr(shopify_product, 'metafields'):
+				metafields = shopify_product.metafields()
+				for metafield in metafields:
+					mf_dict = metafield.to_dict()
+					if mf_dict.get('namespace') == 'custom' and mf_dict.get('key') == 'brand':
+						brand_name = str(mf_dict.get('value'))
+						# Ensure brand exists in ERPNext
+						return self._ensure_brand_exists(brand_name)
+		except Exception:
+			pass
+		return None
+
+	def _ensure_brand_exists(self, brand_name: str) -> str:
+		"""Create brand in ERPNext if it doesn't exist.
+
+		Returns the brand name.
+		"""
+		if not frappe.db.exists("Brand", brand_name):
+			try:
+				brand = frappe.get_doc({
+					"doctype": "Brand",
+					"brand": brand_name
+				})
+				brand.insert(ignore_permissions=True)
+			except Exception:
+				# If creation fails, return None
+				return None
+		return brand_name
+
+	def _get_hsn_code_from_variant(self, variant_id: str) -> Optional[str]:
+		"""Fetch HSN code from variant's metafields and return the GST HSN Code document name.
+
+		Looks for 'global.harmonized_system_code' metafield.
+		Returns the name of the GST HSN Code document if found and exists, None otherwise.
+		"""
+		try:
+			variant = Variant.find(variant_id)
+			if hasattr(variant, 'metafields'):
+				metafields = variant.metafields()
+				for metafield in metafields:
+					mf_dict = metafield.to_dict()
+					if mf_dict.get('namespace') == 'global' and mf_dict.get('key') == 'harmonized_system_code':
+						hsn_value = str(mf_dict.get('value'))
+						# The gst_hsn_code field is a Link field, so we need to find the document name
+						# In GST HSN Code doctype, the name field is typically the HSN code itself
+						if frappe.db.exists('GST HSN Code', hsn_value):
+							return hsn_value
+						# Try finding by hsn_code field if name doesn't match
+						hsn_doc = frappe.db.get_value('GST HSN Code', {'hsn_code': hsn_value}, 'name')
+						return hsn_doc
+		except Exception:
+			pass
+		return None
 
 	def _make_item(self, product_dict):
 		_add_weight_details(product_dict)
@@ -65,12 +131,35 @@ class ShopifyProduct:
 		if _has_variants(product_dict):
 			self.has_variants = 1
 			attributes = self._create_attribute(product_dict)
-			self._create_item(product_dict, warehouse, 1, attributes)
+
+			# Extract HSN from first variant for template item
+			first_variant_id = product_dict.get("variants", [{}])[0].get("id")
+			hsn_code = self._get_hsn_code_from_variant(first_variant_id) if first_variant_id else None
+
+			# Validate HSN if india_compliance is installed
+			if not hsn_code and self._is_india_compliance_installed():
+				product_title = product_dict.get("title", "Unknown")
+				frappe.throw(
+					_(
+						"HSN/SAC Code not found for product '{0}' (ID: {1}).<br><br>"
+						"Please add the HSN code as a metafield in Shopify:<br>"
+						"- Namespace: <b>global</b><br>"
+						"- Key: <b>harmonized_system_code</b><br>"
+						"- Value: Your HSN code<br><br>"
+						"Add this metafield to the product variant in Shopify and try syncing again."
+					).format(product_title, product_dict.get("id"))
+				)
+
+			self._create_item(product_dict, warehouse, 1, attributes, hsn_code=hsn_code)
 			self._create_item_variants(product_dict, warehouse, attributes)
 
 		else:
 			product_dict["variant_id"] = product_dict["variants"][0]["id"]
 			self._create_item(product_dict, warehouse)
+
+	def _is_india_compliance_installed(self) -> bool:
+		"""Check if india_compliance app is installed."""
+		return "india_compliance" in frappe.get_installed_apps()
 
 	def _create_attribute(self, product_dict):
 		attribute = []
@@ -116,18 +205,38 @@ class ShopifyProduct:
 			):
 				item_attr.append("item_attribute_values", {"attribute_value": attr_value, "abbr": attr_value})
 
-	def _create_item(self, product_dict, warehouse, has_variant=0, attributes=None, variant_of=None):
+	def _create_item(self, product_dict, warehouse, has_variant=0, attributes=None, variant_of=None, hsn_code=None):
+		# Extract brand from metafields (stored in product_dict by sync_product)
+		brand = product_dict.get("_brand", "").strip() if product_dict.get("_brand") else ""
+		base_title = product_dict.get("title", "").strip()
+
+		# Determine item_code based on whether it's a template or variant
+		# Template items (has_variant=1) use product title with brand prefix, variants use SKU
+		if has_variant:
+			# Template item - use "Brand - Title" as item_code (or ID as fallback)
+			if brand:
+				item_code = f"{brand} - {base_title}"
+			else:
+				item_code = base_title or cstr(product_dict.get("id"))
+			sku = None  # Template items don't have SKU
+		else:
+			# Variant or simple item - use SKU (or ID as fallback)
+			sku = product_dict.get("sku") or _get_sku(product_dict)
+			item_code = cstr(sku) if sku else cstr(product_dict.get("id"))
+
+		# item_name is always just the base title (no brand prefix)
+		item_name = base_title
+
 		item_dict = {
 			"variant_of": variant_of,
 			"is_stock_item": 1,
-			"item_code": cstr(product_dict.get("item_code")) or cstr(product_dict.get("id")),
-			"item_name": product_dict.get("title", "").strip(),
+			"item_code": item_code,
+			"item_name": item_name,
 			"description": product_dict.get("body_html") or product_dict.get("title"),
 			"item_group": self._get_item_group(product_dict.get("product_type")),
 			"has_variants": has_variant,
 			"attributes": attributes or [],
 			"stock_uom": product_dict.get("uom") or _("Nos"),
-			"sku": product_dict.get("sku") or _get_sku(product_dict),
 			"default_warehouse": warehouse,
 			"image": _get_item_image(product_dict),
 			"weight_uom": WEIGHT_TO_ERPNEXT_UOM_MAP[product_dict.get("weight_unit")],
@@ -135,14 +244,21 @@ class ShopifyProduct:
 			"default_supplier": self._get_supplier(product_dict),
 		}
 
+		# Add brand if available
+		if brand:
+			item_dict["brand"] = brand
+
+		# Add HSN code if provided (for india_compliance app)
+		if hsn_code:
+			item_dict["gst_hsn_code"] = hsn_code
+
 		integration_item_code = product_dict["id"]  # shopify product_id
 		variant_id = product_dict.get("variant_id", "")  # shopify variant_id if has variants
-		sku = item_dict["sku"]
 
 		if not _match_sku_and_link_item(
-			item_dict, integration_item_code, variant_id, variant_of=variant_of, has_variant=has_variant
+			sku, integration_item_code, variant_id, variant_of=variant_of, has_variant=has_variant
 		):
-			ecommerce_item.create_ecommerce_item(
+			shopify_item.create_shopify_item(
 				MODULE_NAME,
 				integration_item_code,
 				item_dict,
@@ -153,16 +269,21 @@ class ShopifyProduct:
 			)
 
 	def _create_item_variants(self, product_dict, warehouse, attributes):
-		template_item = ecommerce_item.get_erpnext_item(
+		template_item = shopify_item.get_erpnext_item(
 			MODULE_NAME, integration_item_code=product_dict.get("id"), has_variants=1
 		)
 
 		if template_item:
 			for variant in product_dict.get("variants"):
+				variant_id = variant.get("id")
+
+				# Extract HSN from variant metafields
+				hsn_code = self._get_hsn_code_from_variant(variant_id)
+
 				shopify_item_variant = {
 					"id": product_dict.get("id"),
-					"variant_id": variant.get("id"),
-					"item_code": variant.get("id"),
+					"variant_id": variant_id,
+					"item_code": variant_id,
 					"title": product_dict.get("title", "").strip() + "-" + variant.get("title"),
 					"product_type": product_dict.get("product_type"),
 					"sku": variant.get("sku"),
@@ -177,7 +298,7 @@ class ShopifyProduct:
 						attributes[i].update(
 							{"attribute_value": self._get_attribute_value(variant.get(variant_attr), attributes[i])}
 						)
-				self._create_item(shopify_item_variant, warehouse, 0, attributes, template_item.name)
+				self._create_item(shopify_item_variant, warehouse, 0, attributes, template_item.name, hsn_code=hsn_code)
 
 	def _get_attribute_value(self, variant_attr_val, attribute):
 		attribute_value = frappe.db.sql(
@@ -189,13 +310,18 @@ class ShopifyProduct:
 		return attribute_value[0][0] if len(attribute_value) > 0 else cint(variant_attr_val)
 
 	def _get_item_group(self, product_type=None):
-		parent_item_group = get_root_of("Item Group")
+		# Get parent item group from settings, or use root if not set
+		parent_item_group = self.setting.default_item_group or get_root_of("Item Group")
 
+		# If no product_type, return the parent group
 		if not product_type:
 			return parent_item_group
 
+		# Check if product_type item group already exists
 		if frappe.db.get_value("Item Group", product_type, "name"):
 			return product_type
+
+		# Create the collection item group under the configured parent
 		item_group = frappe.get_doc(
 			{
 				"doctype": "Item Group",
@@ -264,22 +390,21 @@ def _get_item_image(product_dict):
 
 
 def _match_sku_and_link_item(
-	item_dict, product_id, variant_id, variant_of=None, has_variant=False
+	sku, product_id, variant_id, variant_of=None, has_variant=False
 ) -> bool:
 	"""Tries to match new item with existing item using Shopify SKU == item_code.
 
 	Returns true if matched and linked.
 	"""
-	sku = item_dict["sku"]
 	if not sku or variant_of or has_variant:
 		return False
 
 	item_name = frappe.db.get_value("Item", {"item_code": sku})
 	if item_name:
 		try:
-			ecommerce_item = frappe.get_doc(
+			shopify_item = frappe.get_doc(
 				{
-					"doctype": "Ecommerce Item",
+					"doctype": "Shopify Item",
 					"integration": MODULE_NAME,
 					"erpnext_item_code": item_name,
 					"integration_item_code": product_id,
@@ -289,7 +414,7 @@ def _match_sku_and_link_item(
 				}
 			)
 
-			ecommerce_item.insert()
+			shopify_item.insert()
 			return True
 		except Exception:
 			return False
@@ -308,16 +433,16 @@ def create_items_if_not_exist(order):
 			product.sync_product()
 
 
-def get_item_code(shopify_item):
+def get_item_code(shopify_item_dict):
 	"""Get item code using shopify_item dict.
 
 	Item should contain both product_id and variant_id."""
 
-	item = ecommerce_item.get_erpnext_item(
+	item = shopify_item.get_erpnext_item(
 		integration=MODULE_NAME,
-		integration_item_code=shopify_item.get("product_id"),
-		variant_id=shopify_item.get("variant_id"),
-		sku=shopify_item.get("sku"),
+		integration_item_code=shopify_item_dict.get("product_id"),
+		variant_id=shopify_item_dict.get("variant_id"),
+		sku=shopify_item_dict.get("sku"),
 	)
 	if item:
 		return item.item_code
@@ -358,7 +483,7 @@ def upload_erpnext_item(doc, method=None):
 		template_item = frappe.get_doc("Item", item.variant_of)
 
 	product_id = frappe.db.get_value(
-		"Ecommerce Item",
+		"Shopify Item",
 		{"erpnext_item_code": template_item.name, "integration": MODULE_NAME},
 		"integration_item_code",
 	)
@@ -410,7 +535,7 @@ def upload_erpnext_item(doc, method=None):
 			for d in ecom_items:
 				ecom_item = frappe.get_doc(
 					{
-						"doctype": "Ecommerce Item",
+						"doctype": "Shopify Item",
 						"erpnext_item_code": d.name,
 						"integration": MODULE_NAME,
 						"integration_item_code": str(product.id),
@@ -462,7 +587,7 @@ def map_erpnext_variant_to_shopify_variant(
 	shopify_product: Product, erpnext_item, variant_attributes
 ):
 	variant_product_id = frappe.db.get_value(
-		"Ecommerce Item",
+		"Shopify Item",
 		{"erpnext_item_code": erpnext_item.name, "integration": MODULE_NAME},
 		"integration_item_code",
 	)
@@ -477,7 +602,7 @@ def map_erpnext_variant_to_shopify_variant(
 				if not frappe.flags.in_test:
 					frappe.get_doc(
 						{
-							"doctype": "Ecommerce Item",
+							"doctype": "Shopify Item",
 							"erpnext_item_code": erpnext_item.name,
 							"integration": MODULE_NAME,
 							"integration_item_code": str(shopify_product.id),
@@ -532,7 +657,7 @@ def update_default_variant_properties(
 
 	# this will create Inventory item and qty will be updated by scheduled job.
 	if is_stock_item:
-		default_variant.inventory_management = "shopify"
+		default_variant.inventory_management = "Shopify"
 
 	if price is not None:
 		default_variant.price = price

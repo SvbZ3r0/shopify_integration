@@ -1,2 +1,2 @@
 Shopify Integration
-shopify
+Shopify

@@ -1,12 +1,12 @@
 // Copyright (c) 2021, Frappe and contributors
 // For license information, please see LICENSE
 
-frappe.ui.form.on('Ecommerce Integration Log', {
+frappe.ui.form.on('Shopify Log', {
 	refresh: function(frm) {
 		if (frm.doc.request_data && frm.doc.status=='Error'){
 			frm.add_custom_button('Retry', function() {
 				frappe.call({
-					method:"ecommerce_integrations.ecommerce_integrations.doctype.ecommerce_integration_log.ecommerce_integration_log.resync",
+					method:"shopify_integration.shopify_integration.doctype.shopify_log.shopify_log.resync",
 					args:{
 						method:frm.doc.method,
 						name: frm.doc.name,

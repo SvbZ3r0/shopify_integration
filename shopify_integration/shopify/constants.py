@@ -2,9 +2,8 @@
 # For license information, please see LICENSE
 
 
-MODULE_NAME = "shopify"
+MODULE_NAME = "Shopify"
 SETTING_DOCTYPE = "Shopify Setting"
-OLD_SETTINGS_DOCTYPE = "Shopify Settings"
 
 API_VERSION = "2024-01"
 

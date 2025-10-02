@@ -232,6 +232,6 @@ before_tests = "shopify_integration.utils.before_test.before_tests"
 # export_python_type_annotations = True
 
 default_log_clearing_doctypes = {
-	"Ecommerce Integration Log": 120,
+	"Shopify Log": 120,
 }
 

@@ -12,7 +12,7 @@ from frappe.utils import strip_html
 from frappe.utils.data import cstr
 
 
-class EcommerceIntegrationLog(Document):
+class ShopifyLog(Document):
 	def validate(self):
 		self._set_title()
 
@@ -31,7 +31,7 @@ class EcommerceIntegrationLog(Document):
 
 	@staticmethod
 	def clear_old_logs(days=90):
-		table = frappe.qb.DocType("Ecommerce Integration Log")
+		table = frappe.qb.DocType("Shopify Log")
 		frappe.db.delete(
 			table, filters=((table.modified < (Now() - Interval(days=days)))) & (table.status == "Success")
 		)
@@ -54,10 +54,10 @@ def create_log(
 		frappe.db.rollback()
 
 	if make_new:
-		log = frappe.get_doc({"doctype": "Ecommerce Integration Log", "integration": cstr(module_def)})
+		log = frappe.get_doc({"doctype": "Shopify Log", "integration": cstr(module_def)})
 		log.insert(ignore_permissions=True)
 	else:
-		log = frappe.get_doc("Ecommerce Integration Log", frappe.flags.request_id)
+		log = frappe.get_doc("Shopify Log", frappe.flags.request_id)
 
 	if response_data and not isinstance(response_data, str):
 		response_data = json.dumps(response_data, sort_keys=True, indent=4)
@@ -95,8 +95,8 @@ def resync(method, name, request_data):
 def _retry_job(job: str):
 	frappe.only_for("System Manager")
 
-	doc = frappe.get_doc("Ecommerce Integration Log", job)
-	if not doc.method.startswith("ecommerce_integrations.") or doc.status != "Error":
+	doc = frappe.get_doc("Shopify Log", job)
+	if not doc.method.startswith("shopify_integration.") or doc.status != "Error":
 		return
 
 	doc.db_set("status", "Queued", update_modified=False)

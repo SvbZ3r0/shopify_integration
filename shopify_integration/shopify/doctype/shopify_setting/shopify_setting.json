@@ -46,6 +46,8 @@
   "column_break_34",
   "sync_new_item_as_active",
   "upload_variants_as_items",
+  "item_sync_settings_section",
+  "default_item_group",
   "inventory_sync_section",
   "warehouse",
   "update_erpnext_stock_levels_to_shopify",
@@ -57,7 +59,6 @@
   "column_break_45",
   "old_orders_from",
   "old_orders_to",
-  "is_old_data_migrated",
   "last_inventory_sync"
  ],
  "fields": [
@@ -277,13 +278,6 @@
   },
   {
    "default": "0",
-   "fieldname": "is_old_data_migrated",
-   "fieldtype": "Check",
-   "hidden": 1,
-   "label": "Is old data migrated"
-  },
-  {
-   "default": "0",
    "fieldname": "sync_old_orders",
    "fieldtype": "Check",
    "label": "Sync Old Orders"
@@ -345,6 +339,18 @@
    "label": "Sync New Items as Active"
   },
   {
+   "fieldname": "item_sync_settings_section",
+   "fieldtype": "Section Break",
+   "label": "Item Sync Settings"
+  },
+  {
+   "description": "Parent Item Group under which Shopify product collections will be created. If not specified, collections will be created under the root Item Group.",
+   "fieldname": "default_item_group",
+   "fieldtype": "Link",
+   "label": "Default Item Group",
+   "options": "Item Group"
+  },
+  {
    "default": "0",
    "fieldname": "add_shipping_as_item",
    "fieldtype": "Check",
@@ -394,7 +400,7 @@
  "links": [],
  "modified": "2023-10-24 10:38:49.247431",
  "modified_by": "Administrator",
- "module": "shopify",
+"module": "Shopify",
  "name": "Shopify Setting",
  "owner": "Administrator",
  "permissions": [

@@ -4,7 +4,7 @@ import frappe
 from frappe.exceptions import UniqueValidationError
 from shopify.resources import Product
 
-from shopify_integration.ecommerce_integrations.doctype.ecommerce_item import ecommerce_item
+from shopify_integration.shopify_integration.doctype.shopify_item import shopify_item
 from shopify_integration.shopify.connection import temp_shopify_session
 from shopify_integration.shopify.constants import MODULE_NAME
 from shopify_integration.shopify.product import ShopifyProduct
@@ -61,7 +61,7 @@ def get_product_count():
 	items = frappe.db.get_list("Item", {"variant_of": ["is", "not set"]})
 	erpnext_count = len(items)
 
-	sync_items = frappe.db.get_list("Ecommerce Item", {"variant_of": ["is", "not set"]})
+	sync_items = frappe.db.get_list("Shopify Item", {"variant_of": ["is", "not set"]})
 	synced_count = len(sync_items)
 
 	shopify_count = get_shopify_product_count()
@@ -85,9 +85,11 @@ def sync_product(product):
 		shopify_product.sync_product()
 
 		return True
-	except Exception:
+	except Exception as e:
 		frappe.db.rollback()
-		return False
+		frappe.log_error(title=f"Shopify Product Sync Failed: {product}", message=frappe.get_traceback())
+		# Re-raise the exception so the user sees the actual error message
+		raise
 
 
 @frappe.whitelist()
@@ -113,7 +115,7 @@ def _resync_product(product):
 
 
 def is_synced(product):
-	return ecommerce_item.is_synced(MODULE_NAME, integration_item_code=product)
+	return shopify_item.is_synced(MODULE_NAME, integration_item_code=product)
 
 
 @frappe.whitelist()

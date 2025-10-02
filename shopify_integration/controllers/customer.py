@@ -5,14 +5,14 @@ from frappe import _
 from frappe.utils.nestedset import get_root_of
 
 
-class EcommerceCustomer:
+class ShopifyCustomer:
 	def __init__(self, customer_id: str, customer_id_field: str, integration: str):
 		self.customer_id = customer_id
 		self.customer_id_field = customer_id_field
 		self.integration = integration
 
 	def is_synced(self) -> bool:
-		"""Check if customer on Ecommerce site is synced with ERPNext"""
+		"""Check if customer on Shopify is synced with ERPNext"""
 
 		return bool(frappe.db.exists("Customer", {self.customer_id_field: self.customer_id}))
 

@@ -11,7 +11,8 @@ def get_dummy_price_list() -> str:
 
 	if not frappe.db.exists("Price List", DUMMY_PRICE_LIST):
 		pl = frappe.get_doc(doctype="Price List", price_list_name=DUMMY_PRICE_LIST, selling=1).insert()
-		pl.add_comment(text=_("This price list is used by integrations and should be left empty"))
+		# Skip adding comment to avoid compatibility issues with CRM app
+		# pl.add_comment(text=_("This price list is used by integrations and should be left empty"))
 	return DUMMY_PRICE_LIST
 
 
