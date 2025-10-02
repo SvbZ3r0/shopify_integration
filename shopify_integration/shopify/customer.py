@@ -20,9 +20,18 @@ class ShopifyCustomer(ShopifyCustomer):
 	def sync_customer(self, customer: Dict[str, Any]) -> None:
 		"""Create Customer in ERPNext using shopify's Customer dict."""
 
-		customer_name = cstr(customer.get("first_name")) + " " + cstr(customer.get("last_name"))
-		if len(customer_name.strip()) == 0:
-			customer_name = customer.get("email")
+		first_name = cstr(customer.get("first_name")).strip()
+		last_name = cstr(customer.get("last_name")).strip()
+
+		# Build customer name
+		if first_name and last_name:
+			customer_name = f"{first_name} {last_name}"
+		elif first_name:
+			customer_name = first_name
+		elif last_name:
+			customer_name = last_name
+		else:
+			customer_name = customer.get("email") or f"Customer {customer.get('id')}"
 
 		customer_group = self.setting.customer_group
 		super().sync_customer(customer_name, customer_group)
@@ -110,13 +119,24 @@ class ShopifyCustomer(ShopifyCustomer):
 
 def _map_address_fields(shopify_address, customer_name, address_type, email):
 	""" returns dict with shopify address fields mapped to equivalent ERPNext fields"""
+
+	# Build address line from available components
+	address1 = shopify_address.get("address1", "").strip()
+	address2 = shopify_address.get("address2", "").strip()
+	company = shopify_address.get("company", "").strip()
+
+	# Construct a meaningful address line
+	if not address1:
+		# Use company name or customer name as fallback
+		address1 = company or customer_name or "Not Provided"
+
 	address_fields = {
 		"address_title": customer_name,
 		"address_type": address_type,
 		ADDRESS_ID_FIELD: shopify_address.get("id"),
-		"address_line1": shopify_address.get("address1") or "Address 1",
-		"address_line2": shopify_address.get("address2"),
-		"city": shopify_address.get("city"),
+		"address_line1": address1,
+		"address_line2": address2,
+		"city": shopify_address.get("city") or shopify_address.get("province"),
 		"state": shopify_address.get("province"),
 		"pincode": shopify_address.get("zip"),
 		"country": shopify_address.get("country"),

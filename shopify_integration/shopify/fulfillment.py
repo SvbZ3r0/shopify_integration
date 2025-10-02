@@ -69,6 +69,7 @@ def get_fulfillment_items(dn_items, fulfillment_items, location_id=None):
 	setting = frappe.get_cached_doc(SETTING_DOCTYPE)
 	wh_map = setting.get_integration_to_erpnext_wh_mapping()
 	warehouse = wh_map.get(str(location_id)) or setting.warehouse
+	shipping_item = setting.shipping_item if cint(setting.add_shipping_as_item) else None
 
 	final_items = []
 
@@ -81,7 +82,10 @@ def get_fulfillment_items(dn_items, fulfillment_items, location_id=None):
 				return item
 
 	for dn_item in dn_items:
-		if shopify_item := find_matching_fullfilement_item(dn_item):
+		# Always include shipping item if present
+		if shipping_item and dn_item.item_code == shipping_item:
+			final_items.append(dn_item)
+		elif shopify_item := find_matching_fullfilement_item(dn_item):
 			final_items.append(
 				dn_item.update({"qty": shopify_item.get("quantity"), "warehouse": warehouse})
 			)
