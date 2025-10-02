@@ -8,7 +8,7 @@ app_license = "mit"
 # Apps
 # ------------------
 
-# required_apps = []
+required_apps = ["frappe/erpnext"]
 
 # Each item in the list will be shown as an app in the apps page
 # add_to_apps_screen = [
@@ -43,7 +43,11 @@ app_license = "mit"
 # page_js = {"page" : "public/js/file.js"}
 
 # include js in doctype views
-# doctype_js = {"doctype" : "public/js/doctype.js"}
+doctype_js = {
+	"Shopify Settings": "public/js/shopify/old_settings.js",
+	"Sales Order": "public/js/common/ecommerce_transactions.js",
+	"Sales Invoice": "public/js/common/ecommerce_transactions.js",
+}
 # doctype_list_js = {"doctype" : "public/js/doctype_list.js"}
 # doctype_tree_js = {"doctype" : "public/js/doctype_tree.js"}
 # doctype_calendar_js = {"doctype" : "public/js/doctype_calendar.js"}
@@ -88,7 +92,7 @@ app_license = "mit"
 # Uninstallation
 # ------------
 
-# before_uninstall = "shopify_integration.uninstall.before_uninstall"
+before_uninstall = "shopify_integration.uninstall.before_uninstall"
 # after_uninstall = "shopify_integration.uninstall.after_uninstall"
 
 # Integration Setup
@@ -137,39 +141,28 @@ app_license = "mit"
 # ---------------
 # Hook on document methods and events
 
-# doc_events = {
-# 	"*": {
-# 		"on_update": "method",
-# 		"on_cancel": "method",
-# 		"on_trash": "method"
-# 	}
-# }
+doc_events = {
+	"Item": {
+		"after_insert": "shopify_integration.shopify.product.upload_erpnext_item",
+		"on_update": "shopify_integration.shopify.product.upload_erpnext_item",
+	}
+}
 
 # Scheduled Tasks
 # ---------------
 
-# scheduler_events = {
-# 	"all": [
-# 		"shopify_integration.tasks.all"
-# 	],
-# 	"daily": [
-# 		"shopify_integration.tasks.daily"
-# 	],
-# 	"hourly": [
-# 		"shopify_integration.tasks.hourly"
-# 	],
-# 	"weekly": [
-# 		"shopify_integration.tasks.weekly"
-# 	],
-# 	"monthly": [
-# 		"shopify_integration.tasks.monthly"
-# 	],
-# }
+scheduler_events = {
+	"all": ["shopify_integration.shopify.inventory.update_inventory_on_shopify"],
+	"hourly": ["shopify_integration.shopify.order.sync_old_orders"],
+}
+
+# bootinfo - hide old doctypes
+extend_bootinfo = "shopify_integration.boot.boot_session"
 
 # Testing
 # -------
 
-# before_tests = "shopify_integration.install.before_tests"
+before_tests = "shopify_integration.utils.before_test.before_tests"
 
 # Overriding Methods
 # ------------------------------
@@ -238,7 +231,7 @@ app_license = "mit"
 # Automatically update python controller files with type annotations for this app.
 # export_python_type_annotations = True
 
-# default_log_clearing_doctypes = {
-# 	"Logging DocType Name": 30  # days to retain logs
-# }
+default_log_clearing_doctypes = {
+	"Ecommerce Integration Log": 120,
+}
 
