@@ -5,7 +5,7 @@
 MODULE_NAME = "Shopify"
 SETTING_DOCTYPE = "Shopify Setting"
 
-API_VERSION = "2024-01"
+API_VERSION = "2024-10"
 
 WEBHOOK_EVENTS = [
 	"orders/create",

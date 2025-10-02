@@ -25,6 +25,13 @@ def fetch_all_products(from_=None):
 
 	collection = _fetch_products_from_shopify(from_)
 
+	if not collection:
+		return {
+			"products": [],
+			"nextUrl": None,
+			"prevUrl": None,
+		}
+
 	products = []
 	for product in collection:
 		d = product.to_dict()
@@ -49,8 +56,10 @@ def fetch_all_products(from_=None):
 @temp_shopify_session
 def _fetch_products_from_shopify(from_=None, limit=20):
 	if from_:
+		# from_ is a pagination URL
 		collection = Product.find(from_=from_)
 	else:
+		# Initial fetch
 		collection = Product.find(limit=limit)
 
 	return collection

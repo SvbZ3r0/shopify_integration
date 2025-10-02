@@ -32,7 +32,6 @@
   "sync_delivery_note",
   "sync_sales_invoice",
   "add_shipping_as_item",
-  "consolidate_taxes",
   "section_break_22",
   "html_16",
   "taxes",
@@ -363,13 +362,6 @@
    "label": "Shipping Item",
    "mandatory_depends_on": "add_shipping_as_item",
    "options": "Item"
-  },
-  {
-   "default": "0",
-   "description": "By default, tax rows are added per item, checking this will consolidate them.",
-   "fieldname": "consolidate_taxes",
-   "fieldtype": "Check",
-   "label": "Consolidate Taxes in Order"
   },
   {
    "description": "When no sales tax mapping is found this tax account will be used as the default account. This is only applied for Sales Tax. Any shipping related charges still need to be mapped separately.",
